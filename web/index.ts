@@ -2,6 +2,7 @@ import "./polyfill/index"
 import { Api, getApi, apiPostHost, FetchError, apiLogout, apiGetUser, tryLogin, apiGetHost, apiGetRole, apiPatchRole } from "./api"
 import { AddHostModal } from "./component/host/add_modal"
 import { HostList } from "./component/host/list"
+import { mergeServerDeviceCustomizations } from "./component/host/device_customization"
 import { Component, ComponentEvent } from "./component/index"
 import { showNotification } from "./component/notification"
 import { showMessage, showModal } from "./component/modal/index"
@@ -14,6 +15,7 @@ import { adoptRoleDefaultLanguage, getCurrentLanguage, getTranslations } from ".
 import { setTouchContextMenuEnabled } from "./polyfill/ios_right_click"
 import { buildUrl } from "./config_"
 import { setStyle as setPageStyle } from "./styles/index"
+import { applyAppearanceSettings } from "./styles/appearance"
 
 // TODO: look at this? https://developer.mozilla.org/en-US/docs/Web/API/Web_components
 
@@ -28,10 +30,10 @@ async function startApp() {
     adoptRoleDefaultLanguage(bootstrapRole.role.default_settings)
     I = getTranslations(getCurrentLanguage())
 
-    const rootElement = document.getElementById("root");
+    const rootElement = document.getElementById("root")
     if (rootElement == null) {
         showNotification(I.index.rootNotFound, "error")
-        return;
+        return
     }
 
     let lastAppState: AppState | null = null
@@ -93,8 +95,6 @@ class MainApp implements Component {
     private adminButton = document.createElement("button")
 
     // Actions
-    private actionElement = document.createElement("div")
-
     private backButton: HTMLButtonElement = document.createElement("button")
 
     private hostAddButton: HTMLButtonElement = document.createElement("button")
@@ -115,7 +115,7 @@ class MainApp implements Component {
         // Top Line
         this.topLine.classList.add("top-line")
 
-        this.moonlightTextElement.innerHTML = I.index.appTitle
+        this.moonlightTextElement.innerHTML = '<a href="https://pc.lordn.eu" class="title-home-link">pc.lordn<span class="eu-title-suffix">.eu</span> <span class="app-title-separator">|</span> Moonlight</a>'
         this.topLine.appendChild(this.moonlightTextElement)
 
         this.topLine.appendChild(this.topLineActions)
@@ -126,6 +126,7 @@ class MainApp implements Component {
             window.location.reload()
         })
         this.logoutButton.classList.add("logout-button")
+        this.logoutButton.title = "Sign Out"
 
         this.loginButton.addEventListener("click", async () => {
             const success = await tryLogin()
@@ -134,48 +135,58 @@ class MainApp implements Component {
             }
         })
         this.loginButton.classList.add("login-button")
+        this.loginButton.title = "Sign In"
 
         this.adminButton.addEventListener("click", async () => {
             window.location.href = buildUrl("/admin.html")
         })
         this.adminButton.classList.add("admin-button")
-
-        // Actions
-        this.actionElement.classList.add("actions-list")
+        this.adminButton.title = "Admin"
 
         // Back button
         this.backButton.innerText = I.index.back
         this.backButton.classList.add("button-fit-content")
         this.backButton.addEventListener("click", backAppState)
         this.backButton.dataset.variant = "back-button"
+        this.backButton.title = "Back"
 
         // Host add button
         this.hostAddButton.classList.add("host-add")
+        this.hostAddButton.title = "Add Device"
         this.hostAddButton.addEventListener("click", this.addHost.bind(this))
 
         // Host list
-        this.hostList = new HostList(api)
+        this.hostList = new HostList(api, bootstrapRole)
         this.hostList.addHostOpenListener(this.onHostOpen.bind(this))
 
         // Settings Button
         this.settingsButton.classList.add("open-settings")
+        this.settingsButton.title = "Settings"
         this.settingsButton.addEventListener("click", () => this.setCurrentDisplay("settings"))
 
         this.saveRoleDefaultsButton.innerText = I.settings.saveRoleDefaults
         this.saveRoleDefaultsButton.classList.add("button-fit-content")
         this.saveRoleDefaultsButton.addEventListener("click", this.onSaveRoleDefaults.bind(this))
         this.saveRoleDefaultsButton.dataset.variant = "save-button"
+        this.saveRoleDefaultsButton.title = "Save Defaults"
 
         // Settings
+        const mergedSettings = getLocalStreamSettings(bootstrapRole.default_settings)
+        if (mergedSettings.deviceCustomizations) {
+            mergeServerDeviceCustomizations(mergedSettings.deviceCustomizations)
+        }
+        setPageStyle(mergedSettings.pageStyle)
+        applyAppearanceSettings(mergedSettings)
+
         this.settings = new StreamSettingsComponent(
             bootstrapRole.permissions,
-            getLocalStreamSettings(bootstrapRole.default_settings)
+            mergedSettings
         )
         this.settings.addChangeListener(this.onSettingsChange.bind(this))
+        this.divElement.addEventListener("close-settings", () => this.setCurrentDisplay("hosts"))
 
         // Append default elements
         this.divElement.appendChild(this.topLine)
-        this.divElement.appendChild(this.actionElement)
 
         this.setCurrentDisplay("hosts")
 
@@ -196,7 +207,7 @@ class MainApp implements Component {
     private async addHost() {
         const modal = new AddHostModal()
 
-        let host = await showModal(modal);
+        let host = await showModal(modal)
 
         if (host) {
             let newHost
@@ -251,6 +262,8 @@ class MainApp implements Component {
         setLocalStreamSettings(newSettings)
         // apply style
         setPageStyle(newSettings.pageStyle)
+        // apply background image
+        applyAppearanceSettings(newSettings)
 
         if (previousLanguage !== newSettings.language) {
             window.location.reload()
@@ -328,36 +341,19 @@ class MainApp implements Component {
 
         // Unmount the current display
         if (this.currentDisplay == "hosts") {
-            this.actionElement.removeChild(this.hostAddButton)
-            this.actionElement.removeChild(this.settingsButton)
-
             this.hostList.unmount(this.divElement)
         } else if (this.currentDisplay == "games") {
-            this.actionElement.removeChild(this.backButton)
-            this.actionElement.removeChild(this.settingsButton)
-
             this.gameList?.unmount(this.divElement)
         } else if (this.currentDisplay == "settings") {
-            this.actionElement.removeChild(this.backButton)
-            if (this.actionElement.contains(this.saveRoleDefaultsButton)) {
-                this.actionElement.removeChild(this.saveRoleDefaultsButton)
-            }
-
             this.settings?.unmount(this.divElement)
         }
 
         // Mount the new display
         if (display == "hosts") {
-            this.actionElement.appendChild(this.hostAddButton)
-            this.actionElement.appendChild(this.settingsButton)
-
             this.hostList.mount(this.divElement)
 
             setAppState({ display: "hosts" }, pushIntoHistory)
         } else if (display == "games" && extraInfo?.hostId != null) {
-            this.actionElement.appendChild(this.backButton)
-            this.actionElement.appendChild(this.settingsButton)
-
             if (this.gameList?.getHostId() != extraInfo?.hostId) {
                 this.gameList = new GameList(this.api, extraInfo?.hostId, extraInfo?.hostCache ?? null)
                 this.gameList.addForceReloadListener(this.forceFetch.bind(this))
@@ -369,17 +365,13 @@ class MainApp implements Component {
 
             setAppState({ display: "games", hostId: this.gameList?.getHostId() }, pushIntoHistory)
         } else if (display == "settings") {
-            this.actionElement.appendChild(this.backButton)
-            if (this.user?.role == "Admin") {
-                this.actionElement.appendChild(this.saveRoleDefaultsButton)
-            }
-
             this.settings?.mount(this.divElement)
 
             setAppState({ display: "settings" }, pushIntoHistory)
         }
 
         this.currentDisplay = display
+        this.updateTopbarActions()
     }
 
     async forceFetch() {
@@ -404,37 +396,78 @@ class MainApp implements Component {
             this.refreshGameListActiveGame()
         ])
     }
+
     private async refreshUserRole() {
         this.user = await apiGetUser(this.api)
+        this.updateTopbarActions()
+    }
 
-        if (this.topLineActions.contains(this.logoutButton)) {
-            this.topLineActions.removeChild(this.logoutButton)
-        }
-        if (this.topLineActions.contains(this.loginButton)) {
-            this.topLineActions.removeChild(this.loginButton)
-        }
-        if (this.topLineActions.contains(this.adminButton)) {
-            this.topLineActions.removeChild(this.adminButton)
-        }
+    private updateTopbarActions() {
+        this.topLineActions.innerHTML = ""
 
-        if (this.user.is_default_user) {
-            this.topLineActions.appendChild(this.loginButton)
-        } else {
-            this.topLineActions.appendChild(this.logoutButton)
-        }
-
-        if (this.user.role == "Admin") {
-            this.topLineActions.appendChild(this.adminButton)
-            if (this.currentDisplay == "settings" && !this.actionElement.contains(this.saveRoleDefaultsButton)) {
-                this.actionElement.appendChild(this.saveRoleDefaultsButton)
+        if (this.currentDisplay === "hosts") {
+            // 1. Settings
+            this.topLineActions.appendChild(this.settingsButton)
+            // 2. Sign In / Sign Out
+            if (this.user) {
+                if (this.user.is_default_user) {
+                    this.topLineActions.appendChild(this.loginButton)
+                } else {
+                    this.topLineActions.appendChild(this.logoutButton)
+                }
+                // 3. Admin (if role is Admin)
+                if (this.user.role === "Admin") {
+                    this.topLineActions.appendChild(this.adminButton)
+                }
             }
-        } else if (this.actionElement.contains(this.saveRoleDefaultsButton)) {
-            this.actionElement.removeChild(this.saveRoleDefaultsButton)
+            // 4. Add Device
+            this.topLineActions.appendChild(this.hostAddButton)
+        } else if (this.currentDisplay === "games") {
+            // 1. Back button
+            this.topLineActions.appendChild(this.backButton)
+            // 2. Sign In / Sign Out
+            if (this.user) {
+                if (this.user.is_default_user) {
+                    this.topLineActions.appendChild(this.loginButton)
+                } else {
+                    this.topLineActions.appendChild(this.logoutButton)
+                }
+                // 3. Admin (if role is Admin)
+                if (this.user.role === "Admin") {
+                    this.topLineActions.appendChild(this.adminButton)
+                }
+            }
+        } else if (this.currentDisplay === "settings") {
+            // 1. Back button
+            this.topLineActions.appendChild(this.backButton)
+            // 2. Sign In / Sign Out
+            if (this.user) {
+                if (this.user.is_default_user) {
+                    this.topLineActions.appendChild(this.loginButton)
+                } else {
+                    this.topLineActions.appendChild(this.logoutButton)
+                }
+                // 3. Admin (if role is Admin)
+                if (this.user.role === "Admin") {
+                    this.topLineActions.appendChild(this.adminButton)
+                    // 4. Save Defaults (if role is Admin)
+                    this.topLineActions.appendChild(this.saveRoleDefaultsButton)
+                }
+            }
         }
     }
+
     private async refreshUserPermissions() {
         const response = await apiGetRole(this.api, { id: null })
         this.role = response.role
+
+        // Propagate updated role to all Host components so they can sync customizations
+        this.hostList.updateRole(this.role)
+
+        // Pull device customizations from server into local storage
+        if (this.role.default_settings && this.role.default_settings.deviceCustomizations) {
+            mergeServerDeviceCustomizations(this.role.default_settings.deviceCustomizations)
+        }
 
         if (this.role.permissions.allow_add_hosts) {
             this.hostAddButton.disabled = false
@@ -442,6 +475,7 @@ class MainApp implements Component {
             this.hostAddButton.disabled = true
         }
     }
+
     private async refreshGameListActiveGame() {
         const gameList = this.gameList
         const hostId = gameList?.getHostId()

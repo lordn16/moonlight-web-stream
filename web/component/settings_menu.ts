@@ -6,6 +6,7 @@ import { Component, ComponentEvent } from "./index"
 import { InputComponent, SelectComponent } from "./input"
 import { SidebarEdge } from "./sidebar/index"
 import { StreamPermissions } from "../api_bindings";
+import { DeviceCustomization } from "./host/device_customization";
 
 export type Settings = {
     sidebarEdge: SidebarEdge,
@@ -35,6 +36,11 @@ export type Settings = {
     pageStyle: PageStyle
     hdr: boolean
     useSelectElementPolyfill: boolean
+    backgroundImageUrl: string
+    deviceStartApiUrl: string
+    deviceForceShutdownApiUrl: string
+    showNotifications: boolean
+    deviceCustomizations?: Record<string, DeviceCustomization>
 }
 
 export type StreamCodec = "h264" | "auto" | "h265" | "av1"
@@ -189,6 +195,14 @@ export class StreamSettingsComponent implements Component {
 
     private useSelectElementPolyfill: InputComponent
 
+    private closeButton: HTMLButtonElement
+    private appearanceHeader: HTMLHeadingElement = document.createElement("h3")
+    private backgroundImageUrl: InputComponent
+    private showNotifications: InputComponent
+    private secretApiHeader: HTMLHeadingElement = document.createElement("h3")
+    private deviceStartApiUrl: InputComponent
+    private deviceForceShutdownApiUrl: InputComponent
+
     constructor(permissions: StreamPermissions, settings: Settings) {
         // Sometimes the normal settings object doesn't have some values, because they change between versions.
         // Use those as fallback
@@ -205,6 +219,19 @@ export class StreamSettingsComponent implements Component {
 
         // Root div
         this.divElement.classList.add("settings")
+
+        // Close button
+        this.closeButton = document.createElement("button")
+        this.closeButton.classList.add("settings-close-btn")
+        this.closeButton.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
+        this.closeButton.addEventListener("click", () => {
+            // Trigger slide-down exit animation, then close
+            this.divElement.classList.add("settings-leaving")
+            this.divElement.addEventListener("animationend", () => {
+                this.divElement.dispatchEvent(new CustomEvent("close-settings", { bubbles: true }))
+            }, { once: true })
+        })
+        this.divElement.appendChild(this.closeButton)
 
         // Sidebar
         this.sidebarHeader.innerText = i.sidebar
@@ -529,6 +556,44 @@ export class StreamSettingsComponent implements Component {
         this.useSelectElementPolyfill.addChangeListener(this.onSettingsChange.bind(this))
         this.useSelectElementPolyfill.mount(this.divElement)
 
+        // Appearance
+        this.appearanceHeader.innerText = i.appearance
+        this.divElement.appendChild(this.appearanceHeader)
+
+        this.backgroundImageUrl = new InputComponent("backgroundImageUrl", "text", i.backgroundImageUrl, {
+            defaultValue: defaultSettings_.backgroundImageUrl,
+            value: settings?.backgroundImageUrl ?? defaultSettings_.backgroundImageUrl,
+            placeholer: i.backgroundImageUrlHelp
+        })
+        this.backgroundImageUrl.addChangeListener(this.onSettingsChange.bind(this))
+        this.backgroundImageUrl.mount(this.divElement)
+
+        this.showNotifications = new InputComponent("showNotifications", "checkbox", i.showNotifications || "Show Notification Banners", {
+            checked: settings?.showNotifications !== false
+        })
+        this.showNotifications.addChangeListener(this.onSettingsChange.bind(this))
+        this.showNotifications.mount(this.divElement)
+
+        // Secret APIs
+        this.secretApiHeader.innerText = "API Options"
+        this.divElement.appendChild(this.secretApiHeader)
+
+        this.deviceStartApiUrl = new InputComponent("deviceStartApiUrl", "text", i.deviceStartApiUrl, {
+            defaultValue: defaultSettings_.deviceStartApiUrl,
+            value: settings?.deviceStartApiUrl ?? defaultSettings_.deviceStartApiUrl,
+            placeholer: i.secretApiHelp
+        })
+        this.deviceStartApiUrl.addChangeListener(this.onSettingsChange.bind(this))
+        this.deviceStartApiUrl.mount(this.divElement)
+
+        this.deviceForceShutdownApiUrl = new InputComponent("deviceForceShutdownApiUrl", "text", i.deviceForceShutdownApiUrl, {
+            defaultValue: defaultSettings_.deviceForceShutdownApiUrl,
+            value: settings?.deviceForceShutdownApiUrl ?? defaultSettings_.deviceForceShutdownApiUrl,
+            placeholer: i.secretApiHelp
+        })
+        this.deviceForceShutdownApiUrl.addChangeListener(this.onSettingsChange.bind(this))
+        this.deviceForceShutdownApiUrl.mount(this.divElement)
+
         this.onSettingsChange()
     }
 
@@ -597,6 +662,17 @@ export class StreamSettingsComponent implements Component {
 
         settings.useSelectElementPolyfill = this.useSelectElementPolyfill.isChecked()
 
+        settings.backgroundImageUrl = this.backgroundImageUrl.getValue()
+        settings.showNotifications = this.showNotifications.isChecked()
+        settings.deviceStartApiUrl = this.deviceStartApiUrl.getValue()
+        settings.deviceForceShutdownApiUrl = this.deviceForceShutdownApiUrl.getValue()
+        try {
+            const raw = localStorage.getItem("mlDeviceCustomizations")
+            if (raw) {
+                settings.deviceCustomizations = JSON.parse(raw)
+            }
+        } catch (_e) { }
+
         makeSettingsValid(this.permissions, settings)
 
         return settings
@@ -606,6 +682,7 @@ export class StreamSettingsComponent implements Component {
         parent.insertBefore(this.divElement, before)
     }
     mount(parent: HTMLElement): void {
+        this.divElement.classList.remove("settings-leaving")
         parent.appendChild(this.divElement)
     }
     unmount(parent: HTMLElement): void {

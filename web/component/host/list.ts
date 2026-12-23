@@ -1,4 +1,4 @@
-import { DetailedHost, UndetailedHost } from "../../api_bindings"
+import { DetailedHost, DetailedRole, UndetailedHost } from "../../api_bindings"
 import { Api, apiGetHosts } from "../../api"
 import { ComponentEvent } from "../index"
 import { Host, HostEventListener } from "./index"
@@ -6,16 +6,18 @@ import { FetchListComponent } from "../fetch_list"
 
 export class HostList extends FetchListComponent<DetailedHost | UndetailedHost, Host> {
     private api: Api
+    private role: DetailedRole | null
 
     private eventTarget = new EventTarget()
 
-    constructor(api: Api) {
+    constructor(api: Api, role: DetailedRole | null = null) {
         super({
             listClasses: ["host-list"],
             elementLiClasses: ["animated-list-element", "host-element"]
         })
 
         this.api = api
+        this.role = role
     }
 
     async forceFetch() {
@@ -43,7 +45,7 @@ export class HostList extends FetchListComponent<DetailedHost | UndetailedHost, 
     }
 
     public insertList(dataId: number, data: DetailedHost | UndetailedHost | null): void {
-        const newHost = new Host(this.api, dataId, data)
+        const newHost = new Host(this.api, dataId, data, this.role)
 
         this.list.append(newHost)
 
@@ -76,6 +78,13 @@ export class HostList extends FetchListComponent<DetailedHost | UndetailedHost, 
     }
     removeHostOpenListener(listener: HostEventListener, options?: EventListenerOptions) {
         this.eventTarget.removeEventListener("ml-hostopen", listener as EventListenerOrEventListenerObject, options)
+    }
+
+    updateRole(role: DetailedRole | null) {
+        this.role = role
+        for (const host of this.list.get()) {
+            host.setRole(role)
+        }
     }
 
     mount(parent: Element): void {

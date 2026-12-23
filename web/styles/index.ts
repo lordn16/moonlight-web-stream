@@ -1,4 +1,5 @@
 import { globalDefaultSettings, getLocalStreamSettings } from "../component/settings_menu"
+import { applyAppearanceSettings } from "./appearance"
 
 // old doesn't exist anymore and is always replaced with moonlight when loading the settings
 import standardUrl from "./standard.css";
@@ -30,3 +31,4 @@ export function getStyle(): PageStyle {
 const settings = getLocalStreamSettings(globalDefaultSettings())
 
 setStyle(settings.pageStyle)
+applyAppearanceSettings(settings)

@@ -1,0 +1,8 @@
+.git
+target
+node_modules
+dist
+rust_modules
+server
+web/api_bindings.ts
+web/uniffi

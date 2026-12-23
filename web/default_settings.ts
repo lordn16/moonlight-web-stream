@@ -44,7 +44,11 @@ const trueDefaultSettings: Settings =
     // possible values: "standard", "old"
     "pageStyle": "standard",
     "hdr": false,
-    "useSelectElementPolyfill": false
+    "useSelectElementPolyfill": false,
+    "backgroundImageUrl": "",
+    "deviceStartApiUrl": "",
+    "deviceForceShutdownApiUrl": "",
+    "showNotifications": true
 }
 
 export default trueDefaultSettings as Settings
