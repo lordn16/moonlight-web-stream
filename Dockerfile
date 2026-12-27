@@ -8,6 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ca-certificates \
     build-essential \
+    clang \
+    llvm \
+    lld \
     cmake \
     pkg-config \
     libssl-dev \
@@ -28,12 +31,15 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --de
 COPY package.json package-lock.json ./
 RUN npm ci
 
-# Copy Rust & Web sources and build the production webpack bundle into /build/dist
-COPY Cargo.toml Cargo.lock Cargo.wasm.toml ubrn.config.yaml tsconfig.json webpack.config.js ./
+# Copy Rust sources & configs and generate TS + WASM bindings first (cached across web-only edits)
+COPY Cargo.toml Cargo.lock Cargo.wasm.toml ubrn.config.yaml ./
 COPY src ./src
-COPY web ./web
+RUN mkdir -p web && npm run prebuild
 
-RUN npm run build
+# Copy Web sources and build the production webpack bundle into /build/dist
+COPY tsconfig.json webpack.config.js ./
+COPY web ./web
+RUN npx webpack --mode=production
 
 # Stage 2: Official upstream runtime image with our custom frontend overlay
 FROM mrcreativ3001/moonlight-web-stream:latest
